@@ -1,0 +1,21 @@
+grafana:
+  adminPassword: "admin123"         # set from secret/variable in real use
+  service:
+    type: LoadBalancer
+  grafana.ini:
+    server:
+      root_url: "%(protocol)s://%(domain)s/"
+    security:
+      allow_embedding: true
+  plugins:
+    - grafana-image-renderer
+  persistence:
+    enabled: false
+
+prometheus:
+  prometheusSpec:
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+alertmanager:
+  enabled: true
