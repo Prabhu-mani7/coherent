@@ -1,0 +1,64 @@
+trigger:
+paths:
+include:
+- app/*
+
+
+pool:
+vmImage: ubuntu-latest
+
+
+variables:
+RG: rg-aks-demo-prd
+AKS: aks-demo-prd
+ACR: acrdemoaks1234
+IMAGE_NAME: hello-aks
+CHART_DIR: app/helm/hello
+NAMESPACE: hello
+
+
+stages:
+- stage: Build_Push
+jobs:
+- job: BuildAndPush
+steps:
+- checkout: self
+
+
+- task: AzureCLI@2
+displayName: "ACR login via az"
+inputs:
+azureSubscription: AzureSpN-AKS-Demo
+scriptType: bash
+scriptLocation: inlineScript
+inlineScript: |
+az acr login --name $(ACR)
+echo "Logged in to ACR $(ACR)"
+
+
+- script: |
+cd app
+docker build -t $(ACR).azurecr.io/$(IMAGE_NAME):$(Build.BuildId) .
+docker push $(ACR).azurecr.io/$(IMAGE_NAME):$(Build.BuildId)
+displayName: Build & Push image
+
+
+- stage: Deploy
+dependsOn: Build_Push
+jobs:
+- job: HelmDeploy
+steps:
+- checkout: self
+- task: AzureCLI@2
+inputs:
+azureSubscription: AzureSpN-AKS-Demo
+scriptType: bash
+scriptLocation: inlineScript
+inlineScript: |
+az aks get-credentials -g $(RG) -n $(AKS) --overwrite-existing
+kubectl create ns $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
+helm upgrade --install hello $(CHART_DIR) \
+--namespace $(NAMESPACE) \
+--set image.repository=$(ACR).azurecr.io/$(IMAGE_NAME) \
+--set image.tag=$(Build.BuildId)
+displayName: Helm upgrade --install

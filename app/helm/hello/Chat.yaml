@@ -1,0 +1,5 @@
+apiVersion: v2
+name: hello
+version: 0.1.0
+description: Hello AKS microservice
+appVersion: "1.0.0"
