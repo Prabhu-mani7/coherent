@@ -1,0 +1,70 @@
+trigger:
+paths:
+include:
+- infra/*
+
+
+pool:
+vmImage: ubuntu-latest
+
+
+variables:
+TF_WORKING_DIR: infra
+
+
+stages:
+- stage: Validate_Plan
+jobs:
+- job: Validate
+steps:
+- checkout: self
+- task: AzureCLI@2
+displayName: az login (service connection)
+inputs:
+azureSubscription: AzureSpN-AKS-Demo
+scriptType: bash
+scriptLocation: inlineScript
+inlineScript: |
+az account show
+
+
+- script: |
+cd $(TF_WORKING_DIR)
+terraform fmt -check -recursive
+terraform init -input=false
+terraform validate
+displayName: Terraform fmt/validate
+
+
+- script: |
+pip3 install --upgrade checkov
+checkov -d $(TF_WORKING_DIR) --framework terraform --quiet --compact
+displayName: Checkov scan (Terraform)
+
+
+- script: |
+cd $(TF_WORKING_DIR)
+terraform plan -out tfplan
+displayName: Terraform plan
+name: plan
+continueOnError: false
+
+
+# apply separated for control/approvals
+- stage: Apply
+dependsOn: Validate_Plan
+condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'main'))
+jobs:
+- job: Apply
+steps:
+- checkout: self
+- task: AzureCLI@2
+inputs:
+azureSubscription: AzureSpN-AKS-Demo
+scriptType: bash
+scriptLocation: inlineScript
+inlineScript: |
+cd $(TF_WORKING_DIR)
+terraform init -input=false
+terraform apply -auto-approve tfplan || terraform apply -auto-approve
+displayName: Terraform apply

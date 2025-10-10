@@ -1,0 +1,50 @@
+trigger:
+paths:
+include:
+- monitoring/*
+
+
+pool:
+vmImage: ubuntu-latest
+
+
+variables:
+RG: rg-aks-demo-prd
+AKS: aks-demo-prd
+NAMESPACE: monitoring
+
+
+stages:
+- stage: Install
+jobs:
+- job: HelmMonitoring
+steps:
+- checkout: self
+
+
+- task: AzureCLI@2
+inputs:
+azureSubscription: AzureSpN-AKS-Demo
+scriptType: bash
+scriptLocation: inlineScript
+inlineScript: |
+set -e
+az aks get-credentials -g $(RG) -n $(AKS) --overwrite-existing
+kubectl create ns $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
+
+
+# create grafana admin secret from Key Vault value (optional: pass via variable group)
+GRAFANA_PASS="$(grafana-admin-password)"
+kubectl -n $(NAMESPACE) delete secret grafana-admin --ignore-not-found
+kubectl -n $(NAMESPACE) create secret generic grafana-admin \
+--from-literal=admin-user=admin \
+--from-literal=admin-password="$GRAFANA_PASS"
+
+
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+
+
+helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+-n $(NAMESPACE) -f monitoring/values-kube-prom-stack.yaml
+displayName: Install kube-prometheus-stack
